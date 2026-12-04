@@ -948,6 +948,9 @@ function aboutHTML() {
   return `
     <details class="about">
       <summary>About this data</summary>
+      <p>This site was created by the Tseng lab at the University of British Columbia. Creation of the site was funded by the Peter Wall Legacy Fund.
+      Some iNaturalist records and nectar plant data were gathered by volunteers in the BIMBY (Butterflies in my Backyard) project,
+      funded by the David Suzuki Foundation. </p>
       <p>Guppy &amp; Shepard records (${srcMeta.sg?.years ? srcMeta.sg.years.join('&ndash;') + ', ' : ''}British Columbia) come from the occurrence data compiled for
         Guppy, C., &amp; Shepard, J. (2001). Authors continued adding to this dataset after publication. 
         <i>Butterflies of British Columbia: Including Western Alberta, Southern Yukon, the Alaska Panhandle, Washington, Northern Oregon, Northern Idaho, and Northwestern Montana</i>. UBC Press.</p>

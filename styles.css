@@ -149,6 +149,37 @@ body.resizing #map {
   padding: 16px 22px 14px;
 }
 
+/* Main page: title text on the left, funders' logos on the right */
+.app-head.with-funders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.app-head-text {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+/* Funders' logos, at the right of the header (below the text when the panel is narrow).
+   The logos have white backgrounds, so each sits on a small white tile. */
+.app-funders {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-funders img {
+  display: block;
+  height: 38px;
+  width: auto;
+  padding: 5px 8px;
+  box-sizing: content-box;
+  background: #fff;
+  border-radius: 6px;
+}
+
 .app-title {
   font-size: 19px;
   font-weight: 700;
