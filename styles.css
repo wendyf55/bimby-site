@@ -14,6 +14,8 @@
   /* iNaturalist dots on the map */
   --sg: #ff8c1a;
   /* Guppy & Shepard dots on the map */
+  --gbif: #9c27b0;
+  /* GBIF dots on the map */
 
   --bg: #fbfaf6;
   --ink: #1f261b;
@@ -1198,6 +1200,10 @@ details.about p {
   background: var(--inat);
 }
 
+.map-banner .dot.gbif {
+  background: var(--gbif);
+}
+
 .map-banner .key {
   display: inline-flex;
   align-items: center;
@@ -1395,6 +1401,10 @@ details.about p {
   background: var(--inat);
 }
 
+.dot-key .dot.gbif {
+  background: var(--gbif);
+}
+
 /* Latest sightings on iNaturalist (home page) */
 .recent {
   margin-top: 18px;
@@ -1494,4 +1504,10 @@ details.about p {
   border: 0;
   border-radius: 0;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* GBIF records are squares on the map */
+.map-banner .dot.gbif,
+.dot-key .dot.gbif {
+  border-radius: 0;
 }

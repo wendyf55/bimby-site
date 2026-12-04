@@ -11,6 +11,7 @@ data/*
 !data/postal-fsa.json
 !data/observations-sg.json
 !data/species-info-overrides.json
+!data/observations-gbif.json
 # ...but in data/inat/ only state.json (when the last pull ran). The iNaturalist cache and an
 # unfinished full pull live in the GitHub Actions cache instead, so they don't bloat the repo.
 data/inat/*

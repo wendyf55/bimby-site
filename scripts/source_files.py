@@ -68,9 +68,10 @@ def known_common_names(extra=None):
     return names
 
 
-def write_source(path, source, label, records, as_of=None):
+def write_source(path, source, label, records, as_of=None, extra=None):
     """records: dicts with id, sci, common, lat, lng, date, and optional obscured.
-    Tags ecoregions and writes the compact file. Returns summary counts."""
+    extra: more header keys (e.g. a download DOI). Tags ecoregions and writes the
+    compact file. Returns summary counts."""
     records = sorted(records, key=lambda r: r["id"])
     regions = tag_ecoregions([(r["lat"], r["lng"]) for r in records])
     species, sp_index = [], {}
@@ -86,6 +87,7 @@ def write_source(path, source, label, records, as_of=None):
     head = {"source": source, "label": label, "built": date.today().isoformat()}
     if as_of:
         head["asOf"] = as_of
+    head.update(extra or {})
     head["fields"] = FIELDS
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:

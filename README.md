@@ -157,6 +157,25 @@ Commit the regenerated `data/*.json` files afterwards; the site serves whatever 
   (about one request per second, paging by id). Its header explains the incremental and
   full modes.
 
+### Butterfly occurrences: GBIF
+
+- **Citation:** GBIF.org (4 December 2026) GBIF Occurrence Download <https://doi.org/10.15468/dl.vbknz2>
+- **File:** a GBIF.org "Simple" download saved in `data/raw/gbif/` (gitignored). Query: Country = Canada,
+  State/province = British Columbia, Taxon = Papilionoidea, Has coordinate, no geospatial issues,
+  Year up to 2010. 59,755 rows.
+- **One-time build, not refreshed:** records stop at 2010 (`CUTOFF_YEAR`)
+- **Cleaning (`build_gbif.py`):**
+  - Left out: the iNaturalist Research-grade Observations dataset (shown as its own source), fossils,
+    absence records, records after 2010, records without a full date, location accuracy worse than 5 km,
+    and records not identified to species.
+  - A specimen published by two datasets (same institution + catalogue number, or same occurrenceID)
+    is kept once. Records are not matched against Guppy & Shepard.
+  - `scripts/gbif_name_map.json` maps GBIF names to the names used on the site. The build lists GBIF
+    names not on the site yet.
+  - The record id is GBIF's `gbifID`; on the map, GBIF dots link to `gbif.org/occurrence/<id>`.
+- **Build:** fill in `DOWNLOAD` (DOI, date) at the top of `scripts/build_gbif.py`, then
+  `python3 scripts/build_gbif.py` writes `data/observations-gbif.json` (36,729 records, 1883–2010).
+
 ### Species descriptions & photos
 
 - **Descriptions:** the first paragraph of each species' English Wikipedia article

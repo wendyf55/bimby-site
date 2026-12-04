@@ -29,7 +29,16 @@ const ICON = {
 const SOURCES = [
   { key: 'sg', file: 'data/observations-sg.json', label: 'Guppy & Shepard', short: 'G&S' },
   { key: 'inat', file: 'data/observations-inat.json', label: 'iNaturalist', short: 'iNat' },
+  { key: 'gbif', file: 'data/observations-gbif.json', label: 'GBIF', short: 'GBIF' },
 ];
+// Sources whose records have their own page online: their dots open a popup with a link.
+const RECORD_LINK = {
+  inat: { url: id => `https://www.inaturalist.org/observations/${encodeURIComponent(id)}`, label: 'View on iNaturalist' },
+  gbif: { url: id => `https://www.gbif.org/occurrence/${encodeURIComponent(id)}`, label: 'View on GBIF' },
+};
+const recordLink = o => `<a href="${RECORD_LINK[o.source].url(o.rid)}" target="_blank" rel="noopener">${RECORD_LINK[o.source].label}</a>`;
+// "a", "a and b", "a, b and c"
+const listJoin = xs => xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 const SHAPE_MAX_CORNERS = 40;      // most corners a drawn area can have (keeps shared links short)
 const NEAR_MIN_KM_OBSCURED = 30;   // obscured iNat locations (blurred ~20 km) only count from this distance up
 let allObs = [], loaded = [], srcMeta = {};                // loaded = keys of sources that loaded
@@ -143,7 +152,7 @@ banner.onAdd = () => { const d = L.DomUtil.create('div', 'map-banner'); L.DomEve
 // Start screen: every record. Once a spot or area is chosen: only the records counted in the panel
 // (inside the circle, drawn area or ecoregion, same year and source filters).
 // Drawn tile by tile on canvas (~150k points should stay fast) The canvas itself isn't clickable; once a spot
-// is chosen, map clicks on an iNat dot open its links instead (see inatDotsAt below).
+// is chosen, map clicks on an iNat or GBIF dot open its links instead (see linkDotsAt below).
 // Hidden while a single butterfly's dots are shown.
 map.createPane('allDots').style.zIndex = 350;
 map.getPane('allDots').style.pointerEvents = 'none';
@@ -155,21 +164,31 @@ function drainTiles() {                              // draw tiles for ~8 ms, th
 }
 // Dot size (radius, px) by zoom: small when zoomed out so areas don't turn solid, bigger when zoomed in
 const dotRadius = z => z < 7 ? 1.5 : z < 9 ? 2 : z < 11 ? 3 : z < 13 ? 4 : 5;
-const DOT_COLOR = { sg: '#ff8c1a', inat: '#1a73e8' };   // same as --sg / --inat in styles.css
+const DOT_COLOR = { sg: '#ff8c1a', inat: '#1a73e8', gbif: '#9c27b0' };   // same as --sg / --inat / --gbif in styles.css
 const dotAlpha = z => z < 11 ? 0.55 : 0.9;           // see-through zoomed out so town names stay readable
-// Guppy & Shepard records are triangles, iNat records circles (also tells them apart without colour).
+// Guppy & Shepard records are triangles, iNat records circles, GBIF records squares
+// (also tells them apart without colour).
 // TRI: centre-to-corner of a triangle with the same area as a circle of radius 1.
-const TRI = 1.55;
+// SQ: half the side of a square with the same area as a circle of radius 1.
+const TRI = 1.55, SQ = 0.886;
 function triPath(ctx, x, y, R) {
   const h = R * 0.866;
   ctx.moveTo(x, y - R); ctx.lineTo(x + h, y + R / 2); ctx.lineTo(x - h, y + R / 2); ctx.closePath();
 }
-// Triangle version of L.circleMarker (canvas renderer only), for one butterfly's G&S records
+function squarePath(ctx, x, y, h) { ctx.rect(x - h, y - h, 2 * h, 2 * h); }
+// Triangle and square versions of L.circleMarker (canvas renderer only), for one butterfly's
+// G&S and GBIF records
 L.Canvas.include({
   _updateTriangle(layer) {
     if (!this._drawing || layer._empty()) return;
     this._ctx.beginPath();
     triPath(this._ctx, layer._point.x, layer._point.y, layer._radius * TRI);
+    this._fillStroke(this._ctx, layer);
+  },
+  _updateSquare(layer) {
+    if (!this._drawing || layer._empty()) return;
+    this._ctx.beginPath();
+    squarePath(this._ctx, layer._point.x, layer._point.y, layer._radius * SQ);
     this._fillStroke(this._ctx, layer);
   },
 });
@@ -180,12 +199,17 @@ const TriangleMarker = L.CircleMarker.extend({
     this._pxBounds = L.bounds(this._point.subtract([r, r]), this._point.add([r, r]));
   },
 });
+const SquareMarker = L.CircleMarker.extend({   // TriangleMarker's bounds are wide enough for a square too
+  _updatePath() { this._renderer._updateSquare(this); },
+  _updateBounds: TriangleMarker.prototype._updateBounds,
+});
+const MARKER = { sg: TriangleMarker, gbif: SquareMarker };   // anything else: circle
 const CELL = 0.1;                                    // index cell size, degrees
 const cellKey = (i, j) => (i + 1000) * 4000 + (j + 2000);
 const AllDots = L.GridLayer.extend({
   initialize(options) {
     L.GridLayer.prototype.initialize.call(this, options);
-    this._cells = { sg: new Map(), inat: new Map() };  // source -> cell -> records
+    this._cells = { sg: new Map(), gbif: new Map(), inat: new Map() };  // source -> cell -> records
     for (const o of options.points) {
       const g = this._cells[o.source];
       if (!g) continue;
@@ -218,12 +242,13 @@ const AllDots = L.GridLayer.extend({
     const ctx = tile.getContext('2d'), z = coords.z, r = dotRadius(z);
     const nw = coords.scaleBy(size), pad = r * TRI + 1, k = 2 ** z;   // k: zoom-0 pixels -> pixels at this zoom
     const b = L.latLngBounds(map.unproject(nw.subtract([pad, pad]), z), map.unproject(nw.add(size).add([pad, pad]), z));
-    for (const key of ['sg', 'inat']) {               // iNat drawn last (on top)
+    for (const key of ['sg', 'gbif', 'inat']) {       // iNat drawn last (on top)
       ctx.fillStyle = DOT_COLOR[key];
       ctx.beginPath();
       this.eachIn(key, b, o => {
         const x = o._x * k - nw.x, y = o._y * k - nw.y;
         if (key === 'sg') triPath(ctx, x, y, r * TRI);
+        else if (key === 'gbif') squarePath(ctx, x, y, r * SQ);
         else { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 2 * Math.PI); }
       });
       ctx.globalAlpha = dotAlpha(z); ctx.fill();
@@ -240,25 +265,26 @@ function drawAllDots() {
   }
 }
 
-// Once a spot is chosen, the iNat dots in the area can be clicked:
-//  popup lists the records under
-// the pointer with links to iNaturalist. Before that (start screen) clicks always choose a spot
-function inatDotsAt(latlng, slack = 3) {
+// Once a spot is chosen, the iNat and GBIF dots in the area can be clicked: popup lists the records
+// under the pointer with links to iNaturalist / GBIF. Before that (start screen) clicks always choose a spot
+function linkDotsAt(latlng, slack = 3) {
   if (!state.point || draw || !allDotsLayer) return [];
   const r = dotRadius(Math.round(map.getZoom())) + slack;   // dot radius (tiles use the rounded zoom) + a little room
   const c = map.latLngToContainerPoint(latlng);
   const nw = map.containerPointToLatLng(c.subtract([r, r])), se = map.containerPointToLatLng(c.add([r, r]));
   const hits = [];
-  allDotsLayer.eachIn('inat', L.latLngBounds(nw, se), o => {
-    if (map.latLngToContainerPoint([o.lat, o.lng]).distanceTo(c) <= r) hits.push(o);
-  });
+  for (const key of Object.keys(RECORD_LINK)) {
+    allDotsLayer.eachIn(key, L.latLngBounds(nw, se), o => {
+      if (map.latLngToContainerPoint([o.lat, o.lng]).distanceTo(c) <= r) hits.push(o);
+    });
+  }
   return hits.sort((a, b) => (b.observedOn || '').localeCompare(a.observedOn || ''));
 }
 function openDotPopup(latlng, hits) {
   const MAX = 10, d = document.createElement('div');
   d.className = 'dot-popup';
   d.innerHTML = `<ul>${hits.slice(0, MAX).map(o => `<li>${esc(o.commonName || o.scientificName)}<br>${fmtDate(o.observedOn)}${o.obscured ? ' <small>(location blurred)</small>' : ''}<br>
-      <a href="https://www.inaturalist.org/observations/${encodeURIComponent(o.rid)}" target="_blank" rel="noopener">View on iNaturalist</a></li>`).join('')}</ul>
+      ${recordLink(o)}</li>`).join('')}</ul>
     ${hits.length > MAX ? `<p><small>${fmt(hits.length - MAX)} more here; zoom in to see them</small></p>` : ''}
     <button type="button" class="link-btn">Choose this spot instead</button>`;
   d.querySelector('button').addEventListener('click', () => { map.closePopup(); setPoint(latlng, null, false); });   // false = zoom in, like a search
@@ -269,7 +295,7 @@ map.on('click', e => {
   const t = e.originalEvent?.target;
   if (t && (!t.isConnected || t.closest('.leaflet-control'))) return;   // a click on a map button, not the map
   if (draw) return addCorner(e.latlng);
-  const hits = inatDotsAt(e.latlng, e.originalEvent?.pointerType === 'touch' ? 8 : 3);
+  const hits = linkDotsAt(e.latlng, e.originalEvent?.pointerType === 'touch' ? 8 : 3);
   hits.length ? openDotPopup(e.latlng, hits) : setPoint(e.latlng, null, false);   // false = zoom in, like a search
 });
 let dotHoverQueued = false;
@@ -277,7 +303,7 @@ map.on('mousemove', e => {
   if (draw) { draw.cursor = e.latlng; updateGuide(); return; }
   if (dotHoverQueued) return;
   dotHoverQueued = true;
-  requestAnimationFrame(() => { dotHoverQueued = false; map.getContainer().classList.toggle('on-dot', inatDotsAt(e.latlng).length > 0); });
+  requestAnimationFrame(() => { dotHoverQueued = false; map.getContainer().classList.toggle('on-dot', linkDotsAt(e.latlng).length > 0); });
 });
 map.on('mouseout', () => map.getContainer().classList.remove('on-dot'));
 map.on('dblclick', () => { if (draw) finishDrawing(); });
@@ -305,7 +331,10 @@ Promise.all([
 ]).then(([sources, geo, , visits, hostData, recentData]) => {
   for (const s of sources.filter(Boolean)) {
     const { src, d } = s, f = Object.fromEntries(d.fields.map((k, i) => [k, i]));
-    srcMeta[src.key] = { asOf: d.asOf || d.built, count: d.rows.length, years: yearRange(d.rows.map(r => r[f.date])) };
+    srcMeta[src.key] = {
+      asOf: d.asOf || d.built, count: d.rows.length, years: yearRange(d.rows.map(r => r[f.date])),
+      doi: d.doi, cutoffYear: d.cutoffYear
+    };
     loaded.push(src.key);
     for (const r of d.rows) {
       const [sci, common] = d.species[r[f.sp]], date = r[f.date];
@@ -351,9 +380,9 @@ function sourceHTML() {
   const cur = state.sources ? state.sources[0] : 'all';
   const btn = (k, label) => `<button type="button" data-src="${k}" aria-pressed="${cur === k}">${label}</button>`;
   return `<div class="src-pick"><span>Data:</span>
-    <div class="seg" role="group" aria-label="Data source">${btn('all', 'Both')}${loaded.map(k => btn(k, esc(srcInfo(k).label))).join('')}</div>
+    <div class="seg" role="group" aria-label="Data source">${btn('all', loaded.length > 2 ? 'All' : 'Both')}${loaded.map(k => btn(k, esc(srcInfo(k).label))).join('')}</div>
     ${loaded.includes('inat') && (!state.sources || state.sources.includes('inat')) && srcMeta.inat.asOf
-      ? `<small> Some sightings may appear in both sources - iNaturalist updated ${fmtDate(srcMeta.inat.asOf.slice(0, 10))}</small>` : ''}</div>`;
+      ? `<small> Some sightings may appear in ${loaded.length > 2 ? 'more than one source' : 'both sources'} - iNaturalist updated ${fmtDate(srcMeta.inat.asOf.slice(0, 10))}</small>` : ''}</div>`;
 }
 // ===== Where a record counts: near you and ecoregions =====
 // Obscured iNat locations are blurred by ~20 km, so they don't belong in small "near you" circles.
@@ -868,7 +897,7 @@ function startHTML() {
     <button class="btn secondary full${draw ? ' on' : ''}" type="button" id="drawBtn" aria-pressed="${!!draw}">${ICON.shape}<span>${draw ? 'Cancel drawing' : 'Draw an area on the map'}</span></button>
     <p class="hint">${draw ? 'Click the map to add corners. Click the first corner (or double-click) to finish.' : 'You can also click anywhere on the map.'}</p>
     ${total ? `<div class="canada">${sourceHTML()}<p>The map holds <b>${fmt(total)}</b> records of <b>${sp}</b> butterfly species from British Columbia
-      (${activeSources().map(k => k === 'sg' ? 'Guppy &amp; Shepard, 2001' : 'iNaturalist observers').join(' and ')}).
+      (${listJoin(activeSources().map(k => ({ sg: 'Guppy &amp; Shepard, 2001', inat: 'iNaturalist observers', gbif: 'collections shared through GBIF' })[k]))}).
       Each dot on the map is one record:
       ${activeSources().map(k => `<span class="dot-key"><span class="dot ${k}"></span>${srcInfo(k).label}</span>`).join(' ')}.
       Seen a butterfly? <a href="${INATURALIST}" target="_blank" rel="noopener">Record your observation on iNaturalist</a>.</p>
@@ -901,6 +930,20 @@ const flowersButton = () => flowers || hosts ? `<div class="fl-open"><button cla
   aria-expanded="${state.flowers}" aria-controls="flowers">Plants butterflies use in BC</button></div>` : '';
 
 // Sources and citations, at the bottom of both the start screen and the results
+// GBIF citation, as GBIF asks: "GBIF.org (4 December 2026) GBIF Occurrence Download https://doi.org/…"
+function gbifAboutHTML() {
+  const m = srcMeta.gbif, [y, mo, d] = (m.asOf || '').slice(0, 10).split('-');
+  const doi = m.doi ? (m.doi.startsWith('http') ? m.doi : `https://doi.org/${m.doi}`) : '';
+  return `<p>GBIF records (${m.years ? m.years.join('&ndash;') + ', ' : ''}British Columbia) are butterfly records from museum collections,
+        surveys and other datasets shared through GBIF, the Global Biodiversity Information Facility, up to ${m.cutoffYear || 'the end of 2010'}.
+        Records from iNaturalist are left out here because they are shown as their own source, and the GBIF data is not updated,
+        since newer records would mostly repeat iNaturalist. Records without an exact date or with location accuracy worse than 5 km are left out,
+        and a specimen published by two datasets is counted once. Each record is used under the licence its dataset chose
+        (CC0, CC BY or CC BY-NC). When mapping one butterfly, click on any GBIF dot to go to its GBIF record.
+        ${doi ? `GBIF.org (${y ? `${+d} ${MONTHS_LONG[+mo - 1]} ${esc(y)}` : 'n.d.'}) GBIF Occurrence Download
+        <a href="${esc(doi)}" target="_blank" rel="noopener">${esc(doi)}</a>.` : ''}</p>`;
+}
+
 function aboutHTML() {
   return `
     <details class="about">
@@ -919,6 +962,7 @@ function aboutHTML() {
         grouped to match Guppy &amp; Shepard (e.g. iNaturalist's two Arctic Skippers count as one). Where an observer hid their exact location
         (blurred by about 20 km), the sighting counts towards your ecoregion and the ${NEAR_MIN_KM_OBSCURED} km and ${RADII[RADII.length - 1]} km circles
         (or drawn areas of at least ${fmt(Math.round(Math.PI * NEAR_MIN_KM_OBSCURED ** 2 / 10) * 10)} km²) only.</p>` : ''}
+      ${loaded.includes('gbif') ? gbifAboutHTML() : ''}
       <p>Descriptions come from Wikipedia (CC BY-SA 4.0), and photos from iNaturalist and Wikimedia Commons photographers
         (credited on each butterfly).</p>
       ${recent ? `<p>Latest sightings on the home page are the newest research-grade iNaturalist observations in British Columbia
@@ -1529,12 +1573,12 @@ function drawSpeciesDots(zoom) {
   const pts = observations.filter(o => o.scientificName === state.mapped && (!state.year || o._year === state.year));
   const name = pts[0]?.commonName || state.mapped;
   dotLayer = L.layerGroup(pts.map(o => {
-    const m = new (o.source === 'sg' ? TriangleMarker : L.CircleMarker)([o.lat, o.lng], {
+    const m = new (MARKER[o.source] || L.CircleMarker)([o.lat, o.lng], {
       renderer: dotRenderer, radius: 4, weight: 1, color: '#ffffff', fillColor: DOT_COLOR[o.source], fillOpacity: 0.9,
-      bubblingMouseEvents: o.source !== 'inat',   // iNat dots open a popup instead of moving your spot
+      bubblingMouseEvents: !RECORD_LINK[o.source],   // iNat and GBIF dots open a popup instead of moving your spot
     }).bindTooltip(`${esc(name)} · ${fmtDate(o.observedOn)} · ${srcInfo(o.source).short}`);
-    if (o.source === 'inat') m.bindPopup(`${esc(name)}<br>${fmtDate(o.observedOn)}${o.obscured ? ' <small>(location blurred)</small>' : ''}<br>
-      <a href="https://www.inaturalist.org/observations/${encodeURIComponent(o.rid)}" target="_blank" rel="noopener">View on iNaturalist</a>`);
+    if (RECORD_LINK[o.source]) m.bindPopup(`${esc(name)}<br>${fmtDate(o.observedOn)}${o.obscured ? ' <small>(location blurred)</small>' : ''}<br>
+      ${recordLink(o)}`);
     return m;
   })).addTo(map);
   if (zoom && pts.length) map.fitBounds(L.latLngBounds(pts.map(o => [o.lat, o.lng])), { padding: [30, 30], maxZoom: 9 });
