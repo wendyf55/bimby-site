@@ -54,7 +54,7 @@ const state = {
   flowersAll: false,                                      // butterfly detail: show every flower, not just the top few
   hostsAll: false,                                        // butterfly detail: show every host plant, not just the top few
   mapped: null,                                           // species shown as dots
-  matches: null, message: '', showEcoInfo: false, placeQ: '',   // placeQ = text in the place search box
+  matches: null, message: '', placeQ: '',   // placeQ = text in the place search box
   trends: null,                                           // 'near' | 'region' when the trends drawer is open
   flowers: false,                                         // the BC-wide flowers drawer is open
   fl: { cat: 'host', sort: 'count', open: null, all: false },   // plants drawer: tab (host | nectar),
@@ -856,6 +856,7 @@ function render() {
   }
   announce();
   renderTrends();
+  if (state.flowers) renderFlowers();
   drawAllDots();
 }
 
@@ -927,7 +928,7 @@ function recentHTML() {
 }
 
 const flowersButton = () => flowers || hosts ? `<div class="fl-open"><button class="trend-btn" type="button" data-flowers
-  aria-expanded="${state.flowers}" aria-controls="flowers">Plants butterflies use in BC</button></div>` : '';
+  aria-expanded="${state.flowers}" aria-controls="flowers">Plants butterflies use ${state.point ? 'here' : 'in BC'}</button></div>` : '';
 
 // Sources and citations, at the bottom of both the start screen and the results
 // GBIF citation, as GBIF asks: "GBIF.org (4 December 2026) GBIF Occurrence Download https://doi.org/…"
@@ -973,7 +974,8 @@ function aboutHTML() {
         &copy; its photographer and credited under it.</p>` : ''}
       ${flowers ? `<p>Flower records (${flowerYears()}) are research-grade iNaturalist observations of butterflies feeding at flowers in
         British Columbia, where the flower was also identified to species and research grade, used under the observer's
-        licence (CC0, CC BY or CC BY-NC). They are counted for all of BC together. Flower common names come from iNaturalist.</p>` : ''}
+        licence (CC0, CC BY or CC BY-NC). Once you choose a spot, the plants list shows the flowers recorded in your area or ecoregion,
+        and the host plants of the butterflies recorded there. Flower common names come from iNaturalist.</p>` : ''}
       ${hosts ? `<p>Host plants come from <a href="${HOST_LIST_URL}" target="_blank" rel="noopener">B.C. Host Plants</a>
         by Stephen Deedes and Sally Hocking (The Butterflyway Lane; accessed ${fmtDate(hosts.accessed)}). Their list draws on
         Acorn, J. &amp; Sheldon, I. (2006) <i>Butterflies of British Columbia</i>; Guppy, C. &amp; Shepard, J. (2001)
@@ -1013,17 +1015,14 @@ function resultsHTML() {
         <button class="trend-btn" type="button" data-trends="near" aria-expanded="${state.trends === 'near'}" aria-controls="trends">${ICON.bars}Trends by year</button>
       </div>
       <div class="tile" role="button" tabindex="${reg ? 0 : -1}" data-scope="region" aria-pressed="${state.scope === 'region'}" aria-disabled="${!reg}">
-        <div class="k">Your ecoregion</div>
+        <div class="k">Your ecoregion <button type="button" class="help" aria-label="What's an ecoregion?" aria-describedby="ecoTip">?</button></div>
+        <span class="tip" id="ecoTip" role="tooltip">An ecoregion is a natural area with similar climate, landforms, plants and wildlife. Canada has 194 of them.</span>
         <div class="t">${reg ? esc(state.region.properties.name) : 'Not in a mapped ecoregion'}</div>
         ${reg ? `<div class="n">${reg.species} <small>species</small></div><div class="s">${plural(reg.obs, 'sighting')}</div>
         <button class="trend-btn" type="button" data-trends="region" aria-expanded="${state.trends === 'region'}" aria-controls="trends">${ICON.bars}Trends by year</button>` : ''}
       </div>
     </div>
     ${flowersButton()}
-    <button class="link-btn" type="button" id="ecoInfo" aria-expanded="${state.showEcoInfo}">What’s an ecoregion?</button>
-    ${state.showEcoInfo ? `<p class="explain">An <b>ecoregion</b> is a natural area with similar climate, landforms, plants and wildlife.
-      Canada has 194 of them${state.region ? `; yours is part of the <b>${esc(state.region.properties.zoneName)}</b> ecozone` : ''}.
-      It shows which butterflies live in your wider area, not just close by.</p>` : ''}
     <div class="filters">
       <label class="sr-only" for="qInput">Search butterflies</label>
       <input id="qInput" type="search" placeholder="Search butterflies" value="${esc(state.q)}">
@@ -1141,25 +1140,49 @@ function nativeTag(status) {
 }
 const VASCAN_CREDIT = 'Native status: <a href="https://data.canadensys.net/vascan" target="_blank" rel="noopener">VASCAN</a>, the Database of Vascular Plants of Canada.';
 
+// Each record keeps where it was seen (lat, lng, ecoregion), so the drawer can show the flowers
+// for a chosen area. An older plant-visits.json without places shows all of BC.
 function buildFlowers(d) {
-  const plants = d.plants.map(([sci, common, family, status]) =>
+  const f = Object.fromEntries((d.fields || ['butterfly', 'plant', 'month', 'person']).map((k, i) => [k, i]));
+  const visits = d.rows.map(r => ({
+    b: r[f.butterfly], p: r[f.plant], person: r[f.person],
+    lat: r[f.lat], lng: r[f.lng], _region: r[f.region], obscured: !!(r[f.flags] & 1),
+  }));
+  return {
+    ...tallyFlowers(visits, d.plants, d.butterflies), visits, plantRows: d.plants,
+    butterflies: d.butterflies, years: d.years, built: d.built, hasPlaces: f.lat !== undefined,
+  };
+}
+function tallyFlowers(visits, plantRows, butterflies) {
+  const plants = plantRows.map(([sci, common, family, status]) =>
     ({ sci, common, family, status, n: 0, people: new Set(), butterflies: new Map() }));
   const byButterfly = {};   // butterfly sci -> Map(plant index -> { plant, n, people })
-  for (const [b, p, , person] of d.rows) {
+  for (const { b, p, person } of visits) {
     const plant = plants[p];
     plant.n++; plant.people.add(person);
     plant.butterflies.set(b, (plant.butterflies.get(b) || 0) + 1);
-    const forB = byButterfly[d.butterflies[b][0]] ??= new Map();
+    const forB = byButterfly[butterflies[b][0]] ??= new Map();
     const x = forB.get(p) || { plant, n: 0, people: new Set() };
     x.n++; x.people.add(person); forB.set(p, x);
   }
   const byCount = (a, b) => b.n - a.n || b.people.size - a.people.size || plantName(a.plant || a).localeCompare(plantName(b.plant || b));
   const sorted = {};
   for (const [sci, m] of Object.entries(byButterfly)) sorted[sci] = [...m.values()].sort(byCount);
-  return {
-    plants: plants.filter(p => p.n).sort(byCount), butterflies: d.butterflies, byButterfly: sorted,
-    total: d.rows.length, years: d.years, built: d.built,
-  };
+  return { plants: plants.filter(p => p.n).sort(byCount), byButterfly: sorted, total: visits.length };
+}
+// The plants drawer follows the chosen spot: the "Near you" circle or drawn area, or the ecoregion.
+// Before a spot is chosen it shows all of BC.
+const plantsScoped = () => !!state.point;
+const plantsWhere = () => plantsScoped() ? scopeLabel(state.scope) : 'All of British Columbia';
+let flowersScopeCache = { key: null, value: null };
+function scopedFlowers() {
+  if (!plantsScoped() || !flowers.hasPlaces) return flowers;
+  const key = JSON.stringify([state.scope, state.region?.properties.id, state.point, state.radiusKm, state.shape]);
+  if (flowersScopeCache.key !== key) {
+    const inScope = state.scope === 'region' ? (id => v => v._region === id)(state.region?.properties.id) : nearFilter();
+    flowersScopeCache = { key, value: { ...flowers, ...tallyFlowers(flowers.visits.filter(inScope), flowers.plantRows, flowers.butterflies) } };
+  }
+  return flowersScopeCache.value;
 }
 const flowerYears = () => flowers.years[0] === flowers.years[1] ? flowers.years[0] : flowers.years.join('–');
 
@@ -1181,12 +1204,15 @@ function flowersForHTML(s) {
     ${list.length > FLOWERS_FIRST ? `<button class="link-btn more-btn" type="button" id="flowersAll">${state.flowersAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}
     <p class="cite">From research-grade iNaturalist photos of butterflies feeding at flowers. Counts show where people
       looked and took photos, not which flowers butterflies like best.
-      <button class="link-btn" type="button" data-flowers data-flcat="nectar">See all nectar flowers in BC</button></p>`;
+      <button class="link-btn" type="button" data-flowers data-flcat="nectar">See all nectar flowers ${state.point ? 'here' : 'in BC'}</button></p>`;
 }
 
 // Drawer tab: every flower in BC, ranked
 function flowersDrawerHTML() {
-  const f = flowers, o = state.fl;
+  const f = scopedFlowers(), o = state.fl, here = plantsScoped() && flowers.hasPlaces;
+  if (!f.total) return `<p class="note">No one has photographed a butterfly feeding at a flower here yet.
+      ${state.scope === 'near' ? 'Try your ecoregion or a bigger area.' : ''}</p>
+    <p class="cite">Records: research-grade iNaturalist observations (CC0, CC BY or CC BY-NC), &copy; their observers.</p>`;
   let list = f.plants;
   if (o.sort === 'kinds') list = [...list].sort((a, b) => b.butterflies.size - a.butterflies.size || b.n - a.n);
   const shown = o.all ? list : list.slice(0, FLOWERS_DRAWER_FIRST);
@@ -1221,8 +1247,8 @@ function flowersDrawerHTML() {
   }).join('')}
     </ol>
     ${list.length > FLOWERS_DRAWER_FIRST ? `<button class="link-btn more-btn" type="button" id="flAll">${o.all ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}
-    <p class="note">These are flowers where people photographed butterflies feeding, across British Columbia, ${flowerYears()}.
-      Common plants along roads and in fields show up often because they are everywhere and easy to find, not because
+    <p class="note">These are flowers where people photographed butterflies feeding, ${here ? 'in this area' : 'across British Columbia'}, ${flowerYears()}.
+      Common plants show up often, not necessarily because
       butterflies like them best. This is not a planting list.</p>
     <p class="cite">Records: research-grade iNaturalist observations (CC0, CC BY or CC BY-NC), &copy; their observers.
       ${VASCAN_CREDIT}</p>`;
@@ -1270,18 +1296,28 @@ function hostsForHTML(s) {
     </ul>
     ${list.length > HOSTS_FIRST ? `<button class="link-btn more-btn" type="button" id="hostsAll">${state.hostsAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}
     <p class="cite">${hostSource()}
-      <button class="link-btn" type="button" data-flowers data-flcat="host">See all host plants in BC</button></p>`;
+      <button class="link-btn" type="button" data-flowers data-flcat="host">See all host plants ${state.point ? 'here' : 'in BC'}</button></p>`;
 }
 // Drawer tab: every host plant in the list, ranked by how many kinds of butterflies use it
+// Once a spot is chosen: only the butterflies recorded in that area (the list is for all of BC,
+// so the plants are not filtered by where they grow)
 function hostsDrawerHTML() {
-  const h = hosts, o = state.fl;
-  const list = h.plants;
+  const h = hosts, o = state.fl, here = plantsScoped();
+  let list = h.plants, withHosts = Object.keys(h.byButterfly).length;
+  if (here) {
+    const seen = scopeObservations().species, keep = b => seen.has(h.butterflies[b][0]);
+    list = h.plants.map(p => ({ ...p, butterflies: p.butterflies.filter(keep) })).filter(p => p.butterflies.length)
+      .sort((a, b) => b.butterflies.length - a.butterflies.length || plantName(a).localeCompare(plantName(b)));
+    withHosts = Object.keys(h.byButterfly).filter(sci => seen.has(sci)).length;
+  }
   const shown = o.all ? list : list.slice(0, FLOWERS_DRAWER_FIRST);
   const nameOf = b => h.butterflies[b][1] || h.butterflies[b][0];
+  if (!list.length) return `<p class="note">None of the butterflies recorded here have known host plants yet.</p>
+    <p class="cite">${hostSource()}</p>`;
   return `
     <div class="tr-stats">
-      <div><b>${fmt(h.plants.length)}</b><span>host plants</span></div>
-      <div><b>${fmt(Object.keys(h.byButterfly).length)}</b><span>butterflies with known host plants</span></div>
+      <div><b>${fmt(list.length)}</b><span>host plants</span></div>
+      <div><b>${fmt(withHosts)}</b><span>butterflies ${here ? 'seen here ' : ''}with known host plants</span></div>
     </div>
     <ol class="fl-list">${shown.map((p, i) => {
     const key = p.sci || p.common, open = o.open === key;
@@ -1301,8 +1337,8 @@ function hostsDrawerHTML() {
   }).join('')}
     </ol>
     ${list.length > FLOWERS_DRAWER_FIRST ? `<button class="link-btn more-btn" type="button" id="flAll">${o.all ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}
-    <p class="note">These are plants the caterpillars of BC butterflies are known to eat, gathered from field guides.
-      Many are still unknown, so a butterfly may use plants not listed here.</p>
+    <p class="note">These are plants the caterpillars of ${here ? 'the butterflies recorded in this area' : 'BC butterflies'} are known to use as host plants,
+      gathered from field guides for all of BC${here ? ', so not every plant may grow here' : ''}.</p>
     <p class="cite">${hostSource()} ${VASCAN_CREDIT}</p>`;
 }
 
@@ -1320,7 +1356,7 @@ function renderFlowers() {
   const host = state.fl.cat === 'host';
   el.innerHTML = `
     <header class="tr-head">
-      <div class="ttl"><h2>Plants butterflies use</h2><div class="where">All of British Columbia${host ? '' : ` · ${flowerYears()}`}</div></div>
+      <div class="ttl"><h2>Plants butterflies use</h2><div class="where">${plantsWhere()}${host ? '' : ` · ${flowerYears()}`}</div></div>
       <button class="close-btn" type="button" id="closeFlowers">Close</button>
     </header>
     <div class="tr-body">
@@ -1517,7 +1553,7 @@ function wire(box) {
     drawPlace(false); fitScope(); render();
   };
   box.querySelectorAll('.tile').forEach(t => {
-    t.addEventListener('click', e => { if (!e.target.closest('select, .trend-btn, #redrawBtn')) pickScope(t); });
+    t.addEventListener('click', e => { if (!e.target.closest('select, .trend-btn, #redrawBtn, .help')) pickScope(t); });
     t.addEventListener('keydown', e => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target === t) { e.preventDefault(); pickScope(t); }
     });
@@ -1526,7 +1562,6 @@ function wire(box) {
     state.radiusKm = +e.target.value; state.scope = 'near'; state.open = null; scopeCache = null;
     drawPlace(false); fitScope(); render();
   });
-  on('#ecoInfo', 'click', () => { state.showEcoInfo = !state.showEcoInfo; render(); });
   box.querySelectorAll('.trend-btn').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     state.trends = state.trends === b.dataset.trends ? null : b.dataset.trends;
