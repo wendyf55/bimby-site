@@ -1066,8 +1066,9 @@ ul.plants i {
   margin: -4px 0 10px;
 }
 
-.canada .fl-open {
-  margin: 10px 0 0;
+/* Start screen: right under the intro sentence */
+.sub+.fl-open {
+  margin: -10px 0 16px;
 }
 
 .fl-controls {

@@ -883,7 +883,8 @@ function startHTML() {
   const total = observations.length, sp = new Set(observations.map(o => o.scientificName)).size;
   return `
     <h2 class="lead">Explore butterfly records across British Columbia</h2>
-    <p class="sub">Find out which butterflies have been seen near you, when they fly, and which plants they are associated with.</p>
+    <p class="sub">Find out which butterflies have been seen near you and which plants they are associated with.</p>
+    ${flowersButton()}
     <form class="search" id="placeForm" role="search">
       <label class="sr-only" for="placeInput">Town, city or postal code</label>
       <input id="placeInput" type="search" placeholder="Town, city or postal code" autocomplete="off" value="${esc(state.placeQ)}">
@@ -902,7 +903,7 @@ function startHTML() {
       Each dot on the map is one record:
       ${activeSources().map(k => `<span class="dot-key"><span class="dot ${k}"></span>${srcInfo(k).label}</span>`).join(' ')}.
       Seen a butterfly? <a href="${INATURALIST}" target="_blank" rel="noopener">Record your observation on iNaturalist</a>.</p>
-      ${flowersButton()}${recentHTML()}</div>` : ''}
+      ${recentHTML()}</div>` : ''}
     ${total ? aboutHTML() : ''}`;
 }
 
