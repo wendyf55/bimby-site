@@ -52,7 +52,7 @@ Run every script from the repo root.
       host-plants.json            * Plants caterpillars eat (generated)
       ecoregions.geojson          * Simplified ecoregion outlines (generated)
       postal-fsa.json             * BC postal code areas for the place search (generated)
-      occurrence_data_subset.csv    Guppy & Shepard occurrence data (input)
+      GuppyShepard_data-subset_Michelle.csv   Guppy & Shepard occurrence data (input)
       BIMBY-butterflies-plants.csv  iNaturalist butterflies photographed on flowers (input)
       plant-visits-clean.csv        Cleaned version of the above (intermediate)
       plant-common-names.json       Flower common names fetched from iNaturalist (cache)
