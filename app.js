@@ -973,10 +973,10 @@ function aboutHTML() {
       ${recent ? `<p>Latest sightings on the home page are the newest research-grade iNaturalist observations in British Columbia
         whose observation and photo are both licensed CC0, CC BY or CC BY-NC, updated with the iNaturalist data. Each photo is
         &copy; its photographer and credited under it.</p>` : ''}
-      ${flowers ? `<p>Flower records (${flowerYears()}) are research-grade iNaturalist observations of butterflies feeding at flowers in
-        British Columbia, where the flower was also identified to species and research grade, used under the observer's
-        licence (CC0, CC BY or CC BY-NC). Once you choose a spot, the plants list shows the flowers recorded in your area or ecoregion,
-        and the host plants of the butterflies recorded there. Flower common names come from iNaturalist.</p>` : ''}
+      ${flowers ? `<p>Nectar plant records are research-grade iNaturalist observations of the flowers butterflies were photographed
+        feeding on between 2024-2026. Butterfly nectaring photos were taken by participants of the Butterflies in My
+        Backyard community science program run by the David Suzuki Foundation in collaboration with Michelle Tseng’s
+        lab at the University of British Columbia. Data used under the observer's licence (CC0, CC BY or CC BY-NC).</p>` : ''}
       ${hosts ? `<p>Host plants come from <a href="${HOST_LIST_URL}" target="_blank" rel="noopener">B.C. Host Plants</a>
         by Stephen Deedes and Sally Hocking (The Butterflyway Lane; accessed ${fmtDate(hosts.accessed)}). Their list draws on
         Acorn, J. &amp; Sheldon, I. (2006) <i>Butterflies of British Columbia</i>; Guppy, C. &amp; Shepard, J. (2001)
