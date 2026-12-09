@@ -8,8 +8,8 @@ Steps:
   3. Keep licences the site already uses: CC0, CC BY, CC BY-NC.
   4. Keep plants identified to species (drop genus, family, etc.), and drop
      records whose "plant" is not a plant.
-  5. Match butterfly names to the names used on the site: subspecies are rolled
-     up to their species, then scripts/inat_name_map.json is applied.
+  5. Match butterfly names to the names used on the site with scripts/name_map.json
+     (scripts/names.py; subspecies are rolled up to their species).
   6. Add common names: butterflies from the site's own data, plants from
      iNaturalist (saved in data/plant-common-names.json, so they are fetched once).
   7. Add each plant's status in BC (native, introduced, ...) from VASCAN
@@ -26,12 +26,12 @@ import time
 import urllib.parse
 import urllib.request
 
+from names import site_name
 from vascan import Vascan
 
 SRC = "data/BIMBY-butterflies-plants.csv"
 OUT = "data/plant-visits-clean.csv"
 PLANT_NAMES = "data/plant-common-names.json"
-BUTTERFLY_NAME_MAP = "scripts/inat_name_map.json"
 SITE_SPECIES_FILES = ["data/observations-sg.json", "data/observations-inat.json"]
 
 LICENCES = {"CC0", "CC-BY", "CC-BY-NC"}
@@ -46,23 +46,14 @@ COLUMNS = [
 
 
 def load_butterfly_names():
-    """Returns (name_map, common_names) for butterflies.
+    """Returns (None, common_names) for butterflies (names now come from scripts/names.py).
 
-    name_map: iNaturalist name -> name used on the site.
     common_names: site name -> common name, taken from the site's own data files."""
-    name_map = json.load(open(BUTTERFLY_NAME_MAP))
-    name_map = {k: v for k, v in name_map.items() if not k.startswith("_")}
     common_names = {}
     for path in SITE_SPECIES_FILES:
         for sci, common in json.load(open(path))["species"]:
             common_names.setdefault(sci, common)
-    return name_map, common_names
-
-
-def site_butterfly_name(name, name_map):
-    """'Argynnis cybele leto' -> 'Argynnis cybele'; then apply the name map."""
-    species = " ".join(name.split()[:2])
-    return name_map.get(species, species)
+    return None, common_names
 
 
 def fetch_plant_common_name(sci):
@@ -131,7 +122,7 @@ def is_kept(row):
 
 def main():
     rows = list(csv.DictReader(open(SRC, encoding="utf-8-sig")))
-    name_map, butterfly_common = load_butterfly_names()
+    _, butterfly_common = load_butterfly_names()
 
     kept, dropped = [], {}
     for row in rows:
@@ -148,7 +139,8 @@ def main():
     out = []
     not_on_site = {}
     for row in kept:
-        butterfly = site_butterfly_name(row["scientific_name"], name_map)
+        lat = row["latitude"].strip()
+        butterfly = site_name(row["scientific_name"], float(lat) if lat else None)
         if butterfly not in butterfly_common:
             not_on_site[butterfly] = not_on_site.get(butterfly, 0) + 1
         out.append({

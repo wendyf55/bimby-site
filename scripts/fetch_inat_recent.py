@@ -30,9 +30,9 @@ from datetime import date
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import source_files
 from fetch_inat import API, LICENSES, QUERY, USER_AGENT
+from names import is_listed, site_name
 
 OUT = "data/inat-recent.json"
-NAME_MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "inat_name_map.json")
 HOW_MANY = 5
 BELOW_SPECIES = {"subspecies", "variety", "form", "infrahybrid"}
 
@@ -49,7 +49,6 @@ def fetch_latest():
 
 
 def main():
-    name_map = {k: v for k, v in json.load(open(NAME_MAP)).items() if not k.startswith("_")}
     site_names = source_files.known_common_names()
 
     picked = []
@@ -58,18 +57,17 @@ def main():
         name, rank = (t.get("name") or "").strip(), t.get("rank")
         if (o.get("license_code") or "").lower() not in LICENSES or not o.get("observed_on"):
             continue
-        if rank in BELOW_SPECIES:
-            name = " ".join(name.split()[:2])
-        elif rank != "species" and name not in name_map:
-            continue   # identified only above species
-        if "×" in name:
-            continue   # hybrid
+        if rank != "species" and rank not in BELOW_SPECIES and not is_listed(name):
+            continue   # identified only above species, or a hybrid the site doesn't show
+        if "×" in name and not is_listed(name):
+            continue
         # first photo with a reusable licence
         photo = next((p for p in o.get("photos", [])
                       if (p.get("license_code") or "").lower() in LICENSES and p.get("url")), None)
         if not photo:
             continue
-        sci = name_map.get(name, name)
+        lat = (o.get("location") or "").split(",")[0]
+        sci = site_name(name, float(lat) if lat else None)
         picked.append({
             "id": o["id"],
             "sci": sci,

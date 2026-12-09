@@ -66,7 +66,9 @@ Run every script from the repo root.
       build_observations.py       Guppy & Shepard CSV -> observations-sg.json
       fetch_inat.py               Downloads iNaturalist observations -> data/inat/cache.jsonl
       build_inat.py               data/inat/cache.jsonl -> observations-inat.json
-      inat_name_map.json          iNaturalist names -> names used on the site (lumped taxa)
+      name_map.json               The one butterfly name map: every source's name -> site name
+      names.py                    Reads name_map.json (used by all the builders)
+      inat_lookup.py, col_lookup.py  One-off name lookups behind name_map.json (data/raw/review/)
       build_species_info.py       Descriptions and photos -> species-info.json
       clean_plant_visits.py       BIMBY-butterflies-plants.csv -> plant-visits-clean.csv
       build_plant_visits.py       plant-visits-clean.csv -> plant-visits.json
@@ -147,9 +149,10 @@ Commit the regenerated `data/*.json` files afterwards; the site serves whatever 
   - only observations their observers licensed CC0, CC BY or CC BY-NC.
   "All rights reserved", NoDerivs and ShareAlike observations are not downloaded.
 - **Cleaning (`build_inat.py`):**
-  - Subspecies are rolled up to species.
-  - `scripts/inat_name_map.json` merges iNaturalist's split taxa into the lumped names
-    Guppy & Shepard use (e.g. *Celastrina echo* -> *Celastrina echo-asheri*).
+  - Names go through the shared `scripts/name_map.json` (see "Butterfly names" below):
+    subspecies are rolled up to species, and split taxa go into the site's combined names
+    (e.g. *Celastrina echo* -> *Celastrina echo-asheri*). The hybrid *Limenitis lorquini ×
+    arthemis* is kept as its own entry.
   - Records with location accuracy worse than 5 km are dropped.
   - Records whose observer hid the exact location (blurred by about 20 km) are kept and
     flagged. The page leaves them out of small "near you" areas.
@@ -170,11 +173,29 @@ Commit the regenerated `data/*.json` files afterwards; the site serves whatever 
     and records not identified to species.
   - A specimen published by two datasets (same institution + catalogue number, or same occurrenceID)
     is kept once. Records are not matched against Guppy & Shepard.
-  - `scripts/gbif_name_map.json` maps GBIF names to the names used on the site. The build lists GBIF
-    names not on the site yet.
+  - Names come from each record's label (`verbatimScientificName`), not GBIF's species column, which
+    is GBIF's reinterpretation through the Catalogue of Life and merges some BC species (e.g. *Phyciodes
+    mylitta* -> *Eresia aveyrona*). Label names go through the shared `scripts/name_map.json`. Records
+    with no usable label name (DNA barcode bins, blanks) are left out. The build lists names not on the
+    site yet.
   - The record id is GBIF's `gbifID`; on the map, GBIF dots link to `gbif.org/occurrence/<id>`.
 - **Build:** fill in `DOWNLOAD` (DOI, date) at the top of `scripts/build_gbif.py`, then
   `python3 scripts/build_gbif.py` writes `data/observations-gbif.json` (36,729 records, 1883–2010).
+
+### Butterfly names
+
+- **One map for every source:** `scripts/name_map.json`, read through `scripts/names.py` by all the
+  builders (Guppy & Shepard, iNaturalist, GBIF, nectar records, host list).
+- **Backbone:** iNaturalist's taxonomy, which follows Pelham's *Catalogue of the Butterflies of the
+  United States and Canada*. Decisions that depart from it or go beyond it (e.g. the combined names
+  *Celastrina echo-asheri*, *Carterocephalus mandan-skada*, *Cupido amyntula-comyntas*, *Boloria
+  selene-myrina*; *Papilio machaon* south of 53°N -> *P. bairdii*) are recorded in
+  `data/raw/review/name_decisions.json` (December 2026).
+- **How it was built:** `scripts/inat_lookup.py` (and `col_lookup.py`, Catalogue of Life, for comparison)
+  looked up every name in every source; results in `data/raw/review/` (gitignored). Routine changes
+  (subspecies, older genus names, spellings) are listed in `data/raw/review/names_routine.csv`.
+- The host list keeps its own first step, `scripts/deedes_name_map.json` (what the list's authors mean by
+  a name), before the shared map.
 
 ### Species descriptions & photos
 

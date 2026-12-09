@@ -22,6 +22,7 @@ import csv, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import source_files
+from names import site_name
 
 SRC = "data/GuppyShepard_data-subset_Michelle.csv"
 OUT = "data/observations-sg.json"
@@ -34,6 +35,7 @@ COMMON_NAMES = {
     "Argynnis hydaspe": "Hydaspe Fritillary",
     "Argynnis mormonia": "Mormon Fritillary",
     "Boloria epithore": "Pacific Fritillary",
+    "Boloria selene-myrina": "Silver-bordered Fritillary",   # iNat: American / Eurasian Silver-bordered Fritillary
     "Callophrys augustinus": "Brown Elfin",
     "Callophrys eryphon": "Western Pine Elfin",
     "Callophrys gryneus": "Juniper Hairstreak",
@@ -109,6 +111,7 @@ def main():
             if not (lat and lng and sci):   # skip rows missing essentials
                 skipped += 1
                 continue
+            sci = site_name(sci, float(lat))   # scripts/name_map.json (e.g. Colias eriphyle -> Colias philodice)
             common = names.get(sci, "")
             if not common:
                 no_name.add(sci)

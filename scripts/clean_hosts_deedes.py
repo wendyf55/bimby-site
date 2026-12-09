@@ -5,8 +5,9 @@ into data/hosts-deedes-clean.csv, one row per butterfly and the plant its
 caterpillars eat.
 
 Steps:
-  1. Tidy spacing and match butterfly names to the names used on the site, using
-     scripts/deedes_name_map.json (older names like "Speyeria" -> "Argynnis").
+  1. Tidy spacing and match butterfly names to the names used on the site: first
+     scripts/deedes_name_map.json (what the list means by a name; null = left out),
+     then the shared scripts/name_map.json (scripts/names.py).
   2. Fix plant name typos and turn "Salix spp" and similar into the genus ("Salix").
   3. Pick one common name per plant: the one used most often in the list, unless
      scripts/deedes_name_map.json gives a better one.
@@ -28,6 +29,7 @@ from collections import Counter
 import openpyxl
 
 from clean_plant_visits import load_butterfly_names
+from names import site_name
 from vascan import Vascan
 
 SRC = "data/hosts-Deedes.xlsx"
@@ -100,7 +102,8 @@ def main():
             skipped[listed] += 1
             continue
         plant = plant_name(row, plant_fixes)
-        for butterfly in (mapped if isinstance(mapped, list) else [mapped]):
+        mapped = mapped if isinstance(mapped, list) else [mapped]
+        for butterfly in dict.fromkeys(site_name(m) for m in mapped):
             if butterfly not in site_common:
                 not_on_site[f"{butterfly} ({row['ButterflyEnglishName']})"] += 1
             key = (butterfly, plant)

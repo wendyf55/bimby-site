@@ -1,5 +1,5 @@
 {
-  "_about": "Fixes for data/hosts-Deedes.xlsx, used by scripts/clean_hosts_deedes.py. 'butterflies': the list's Latin name -> name used on the site (a list means the list's species is split into two of ours). Names already used on the site need no entry. 'plants': the list's Latin name -> corrected name. 'plant_common': common name to show when the list's own is missing, unclear or differs between rows. 'spelling': misspellings in the list, corrected before checking (used only by scripts/check_butterfly_names.py). A null under 'butterflies' leaves that butterfly out; 'unconfirmed' lists left-out names with a possible match that has no source yet (waiting on the list's authors).",
+  "_about": "Fixes for data/hosts-Deedes.xlsx, used by scripts/clean_hosts_deedes.py. 'butterflies': the list's Latin name -> name used on the site (a list means the list's species is split into two of ours). Names already used on the site need no entry. 'plants': the list's Latin name -> corrected name. 'plant_common': common name to show when the list's own is missing, unclear or differs between rows. 'spelling': misspellings in the list, corrected before checking (used only by scripts/check_butterfly_names.py). A null under 'butterflies' leaves that butterfly out; 'unconfirmed' lists left-out names with a possible match that has no source yet (waiting on the list's authors). Names not listed under 'butterflies' then go through the shared scripts/name_map.json (2026-12-08: Pontia protodice, Boloria napaea, Celastrina ladon, Euphilotes battoides, Clossiana tritonia and Euphydryas chalcedona now follow the site's rules).",
   "spelling": {
     "Papilo zelicaon": "Papilio zelicaon",
     "Papilo rutulus": "Papilio rutulus",
@@ -28,7 +28,6 @@
     "Anthocharis julia flora": "Anthocharis julia",
     "Anthocharis julia sulfuris": "Anthocharis julia",
     "Euchloe ausonides mayi": "Euchloe ausonides",
-    "Pontia protodice": null,
     "Mitoura rosneri sub. plicataria": "Callophrys gryneus",
     "Loranthomitoura spinetorum": "Callophrys spinetorum",
     "Loranthomitoura johnsonii": "Callophrys johnsoni",
@@ -47,9 +46,7 @@
     "Lycaena nivalis": "Tharsalea nivalis",
     "Celastrina argiolas": null,
     "Celastrina echo": "Celastrina echo-asheri",
-    "Celastrina ladon": null,
     "Everes amyntula": "Cupido amyntula-comyntas",
-    "Euphilotes battoides": null,
     "Lycaeides idas": "Plebejus idas",
     "Lycaeides anna": "Plebejus anna",
     "Lycaeides melissa": "Plebejus melissa",
@@ -71,7 +68,6 @@
     "Speyeria hesperis": "Argynnis hesperis",
     "Speyeria hydaspe": "Argynnis hydaspe",
     "Speyeria mormonia": "Argynnis mormonia",
-    "Boloria napaea": null,
     "Clossiana eunomia": "Boloria eunomia",
     "Clossiana selene": "Boloria myrina",
     "Clossiana bellona": "Boloria bellona",
@@ -80,7 +76,6 @@
     "Clossiana epithore": "Boloria epithore",
     "Clossiana polaris": "Boloria polaris",
     "Clossiana freija": "Boloria freija",
-    "Clossiana tritonia": null,
     "Clossiana chariclea": "Boloria chariclea",
     "Phyciodes tharos": "Phyciodes cocyta",
     "Phyciodes pratensis": "Phyciodes pulchella",
@@ -88,7 +83,6 @@
     "Charidryas palla": "Chlosyne palla",
     "Charidryas whitneyi": "Chlosyne damoetas",
     "Charidryas hoffmanni": "Chlosyne hoffmanni",
-    "Euphydryas chalcedona": null,
     "Hydrodryas gillettii": "Euphydryas gillettii"
   },
   "plants": {
@@ -150,10 +144,6 @@
     "Vaccinium cespitosum": "Dwarf blueberry"
   },
   "unconfirmed": {
-    "Celastrina argiolas": "possibly Celastrina echo-asheri",
-    "Celastrina ladon": "possibly Celastrina lucia",
-    "Euphilotes battoides": "possibly Euphilotes heracleoides",
-    "Clossiana tritonia": "possibly Boloria astarte",
-    "Euphydryas chalcedona": "possibly Euphydryas colon"
+    "Celastrina argiolas": "possibly Celastrina echo-asheri"
   }
 }

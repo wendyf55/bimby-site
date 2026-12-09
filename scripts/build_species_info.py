@@ -27,6 +27,12 @@ Manual fixes
 
     python3 scripts/build_species_info.py            # only fetches species not yet in the file
     python3 scripts/build_species_info.py --refresh  # re-fetch everything
+    python3 scripts/build_species_info.py --fill-common   # only add iNaturalist common names
+                                                          # to species that have none
+Common names: the one the source files give; if none does, iNaturalist's common name
+for that exact taxon (not a parent's, so a hybrid or combined name isn't given one
+species' name). The builders (build_observations.py, build_gbif.py, build_inat.py) read
+these, so rebuild them afterwards to show the names on the site.
 """
 import glob
 import json
@@ -183,6 +189,8 @@ def build_one(sci, common, override):
                                     "url": f"https://www.inaturalist.org/taxa/{t['id']}"}
         wiki_url = wiki_url or t.get("wikipedia_url")
         inat_common = inat_common or t.get("preferred_common_name")
+        if not entry["commonName"] and t["name"].lower() == sci.lower():
+            entry["commonName"] = t.get("preferred_common_name") or ""
         entry["photo"] = entry["photo"] or inat_photo(t)
         if entry["photo"] and wiki_url:
             break
@@ -255,6 +263,10 @@ def main():
         with open(OVERRIDES, encoding="utf-8") as f:
             overrides = {k: v for k, v in json.load(f).items() if not k.startswith("_")}
 
+    if "--fill-common" in sys.argv:
+        fill_common(info, species)
+        return
+
     # New species, plus any whose override was added, edited or removed since the last run
     todo = [s for s in sorted(species)
             if s not in info or (info[s] or {}).get("override") != overrides.get(s)]
@@ -280,6 +292,19 @@ def main():
         print("No description:", ", ".join(missing_text))
     if missing_photo:
         print("No photo:", ", ".join(missing_photo))
+
+
+def fill_common(info, species):
+    """Adds iNaturalist's common name to species that have none (exact taxon only)."""
+    todo = [s for s in sorted(species) if s in info and not info[s].get("commonName")]
+    print(f"{len(todo)} species without a common name")
+    for sci in todo:
+        t = next((t for t in [inat_taxon(sci)] if t and t["name"].lower() == sci.lower()), None)
+        name = (t or {}).get("preferred_common_name") or ""
+        if name:
+            info[sci]["commonName"] = name
+        print(f"    {sci}: {name or '(none on iNaturalist)'}")
+    save(info, species)
 
 
 def save(info, species):

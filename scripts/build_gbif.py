@@ -14,8 +14,12 @@ Cleaning
       records after CUTOFF_YEAR, records without a full date (year, month and day),
       records without coordinates or with location accuracy worse than 5 km,
       and records not identified to species.
-    - Names: GBIF's species column (subspecies already rolled up), then
-      scripts/gbif_name_map.json merges split taxa into the lumped names Guppy & Shepard use.
+    - Names: the name on the record's label (verbatimScientificName, author dropped),
+      not GBIF's species column, which is GBIF's reinterpretation through the Catalogue of
+      Life and merges some BC species (e.g. Phyciodes mylitta -> Eresia aveyrona). The label
+      name goes through the shared scripts/name_map.json (scripts/names.py), which also uses
+      a label's subspecies to place it (Coenonympha tullia mcisaaci -> C. california).
+      Records with no usable label name (DNA barcode bins "BOLD:...", blanks) are left out.
     - Duplicates within GBIF: one specimen published twice (by the museum and again by
       another dataset) is kept once. Two records are the same specimen when they share
       an institution code + catalogue number, or the same occurrenceID. Different
@@ -38,6 +42,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import source_files
+from names import label_name, site_name
 
 # The GBIF.org download this file is built from (shown in the page's About section).
 DOWNLOAD = {
@@ -47,7 +52,6 @@ DOWNLOAD = {
 
 RAW_DIR = "data/raw/gbif"
 OUT = "data/observations-gbif.json"
-NAME_MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gbif_name_map.json")
 SITE_SOURCES = ["data/observations-sg.json", "data/observations-inat.json"]
 CUTOFF_YEAR = 2010                 # records up to and including this year
 MAX_ACCURACY_M = 5000              # same as the iNaturalist source
@@ -103,7 +107,6 @@ def main():
     if not (DOWNLOAD["doi"] and DOWNLOAD["date"]):
         print("Note: DOWNLOAD (doi, date) at the top of this script is not filled in yet; "
               "the page's citation needs it.")
-    name_map = {k: v for k, v in json.load(open(NAME_MAP)).items() if not k.startswith("_")}
     site_names = source_files.known_common_names()
 
     rows, dropped, seen = [], collections.Counter(), {}
@@ -131,6 +134,9 @@ def main():
         species = (r.get("species") or "").strip()
         if not species:
             dropped["not identified to species"] += 1; continue
+        label = label_name(r.get("verbatimScientificName"))
+        if not label:
+            dropped["no usable name on the label (DNA barcode bin or blank)"] += 1; continue
         if DEDUPE:
             inst = (r.get("institutionCode") or "").strip().lower()
             cat = "".join((r.get("catalogNumber") or "").split()).lower()
@@ -141,7 +147,7 @@ def main():
             gid = as_int(r.get("gbifID"))
             for k in keys:
                 seen[k] = gid
-        sci = name_map.get(species, species)
+        sci = site_name(label, lat)
         datasets[r.get("datasetKey")] += 1
         basis[r.get("basisOfRecord") or "(blank)"] += 1
         rows.append({"id": as_int(r.get("gbifID")), "sci": sci, "common": site_names.get(sci, ""),
@@ -161,7 +167,7 @@ def main():
     new = collections.Counter(r["sci"] for r in rows if r["sci"] not in on_site)
     if new:
         print(f"{len(new)} species not on the site yet (check for name differences; "
-              "add to scripts/gbif_name_map.json if one is another name for a site species):")
+              "add to scripts/name_map.json if one is another name for a site species):")
         for sci, n in new.most_common():
             print(f"    {sci}: {n}")
     no_common = sorted({r["sci"] for r in rows if not r["common"]})

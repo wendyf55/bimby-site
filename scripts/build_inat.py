@@ -3,12 +3,12 @@ Build data/observations-inat.json (the iNaturalist source) from the cache writte
 by scripts/fetch_inat.py. File format: see scripts/source_files.py.
 
 Cleaning
-    - Subspecies / varieties / forms are rolled up to their species
-      (e.g. Vanessa atalanta rubria -> Vanessa atalanta), then
-      scripts/inat_name_map.json merges iNaturalist's split taxa into the lumped
-      names Guppy & Shepard use (e.g. Celastrina echo -> Celastrina echo-asheri).
-    - Records identified only above species and hybrids are left out,
-      unless the name is in the name map.
+    - Names go through scripts/name_map.json (scripts/names.py), shared by all sources:
+      subspecies are rolled up to their species (Vanessa atalanta rubria -> Vanessa
+      atalanta), and split taxa go into the site's combined names (Celastrina echo ->
+      Celastrina echo-asheri).
+    - Records identified only above species, and hybrids, are left out unless the
+      name map lists the name (e.g. Limenitis lorquini × arthemis).
     - Records with poor location accuracy (> 5 km) are left out, except obscured
       ones: those are kept and flagged, and the page leaves them out of the
       small "Near you" distances.
@@ -29,9 +29,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import source_files
 from fetch_inat import CACHE, LICENSES, STATE, load_cache
+from names import is_listed, site_name
 
 OUT = "data/observations-inat.json"
-NAME_MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "inat_name_map.json")
 BELOW_SPECIES = {"subspecies", "variety", "form", "infrahybrid"}
 MAX_ACCURACY_M = 5000
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -45,7 +45,6 @@ def main():
         sys.exit("The cache predates the licence filter (no licence codes); "
                  "run scripts/fetch_inat.py first (it will do a full pull).")
     state = json.load(open(STATE)) if os.path.exists(STATE) else {}
-    name_map = {k: v for k, v in json.load(open(NAME_MAP)).items() if not k.startswith("_")}
     site_names = source_files.known_common_names()
 
     rows, dropped, licenses = [], collections.Counter(), collections.Counter()
@@ -56,13 +55,11 @@ def main():
         name, rank = (r.get("name") or "").strip(), r.get("rank")
         if not name:
             dropped["no name"] += 1; continue
-        if rank in BELOW_SPECIES:
-            name = " ".join(name.split()[:2])
-        elif rank != "species" and name not in name_map:
-            dropped["identified above species / hybrid"] += 1; continue
-        if "×" in name:
-            dropped["identified above species / hybrid"] += 1; continue
-        sci = name_map.get(name, name)
+        if rank != "species" and rank not in BELOW_SPECIES and not is_listed(name):
+            dropped["identified above species (or a hybrid the site doesn't show)"] += 1; continue
+        if "×" in name and not is_listed(name):
+            dropped["identified above species (or a hybrid the site doesn't show)"] += 1; continue
+        sci = site_name(name, r.get("lat"))
         if r.get("lat") is None or r.get("lng") is None:
             dropped["no coordinates"] += 1; continue
         if not r.get("obscured") and (r.get("acc") or 0) > MAX_ACCURACY_M:

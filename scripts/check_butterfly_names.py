@@ -4,8 +4,8 @@ iNaturalist's taxonomy, and write a table to review: data/deedes-name-check.csv.
 
 For every butterfly Latin name in data/hosts-Deedes.xlsx, asks iNaturalist which
 taxon that name belongs to today (iNaturalist keeps old names as synonyms), then
-compares it with the site name the map gives. Lumped site names
-(scripts/inat_name_map.json, e.g. "Celastrina echo" -> "Celastrina echo-asheri")
+compares it with the site name the map gives. Both sides go through the shared
+scripts/name_map.json (e.g. "Celastrina echo" -> "Celastrina echo-asheri")
 are applied first, so they count as agreeing.
 
 The "inat" column says how iNaturalist matched the name:
@@ -27,7 +27,6 @@ import urllib.request
 from clean_hosts_deedes import read_list
 
 NAME_MAP = "scripts/deedes_name_map.json"
-INAT_NAME_MAP = "scripts/inat_name_map.json"
 OUT = "data/deedes-name-check.csv"
 API = "https://api.inaturalist.org/v1"
 BUTTERFLIES = 47224   # iNaturalist taxon id for butterflies (Papilionoidea)
@@ -70,7 +69,7 @@ def look_up(name):
 def main():
     name_map = json.load(open(NAME_MAP))
     names, spelling = name_map["butterflies"], name_map.get("spelling", {})
-    lumps = {k: v for k, v in json.load(open(INAT_NAME_MAP)).items() if not k.startswith("_")}
+    from names import site_name
     listed = {}
     for row in read_list():
         listed.setdefault(row["ButterflyLatinName"], row["ButterflyEnglishName"])
@@ -78,13 +77,13 @@ def main():
     out = []
     for i, (name, common) in enumerate(listed.items(), 1):
         mapped = names.get(name, " ".join(name.split()[:2]))
-        mapped = mapped if isinstance(mapped, list) else [mapped]
+        mapped = [site_name(m) if m else m for m in (mapped if isinstance(mapped, list) else [mapped])]
         try:
             how, taxa = look_up(spelling.get(name, name))
         except OSError as error:
             print(f"Could not reach iNaturalist ({error}); stopping.")
             break
-        inat_species = sorted({lumps.get(species_of(t), species_of(t)) for t in taxa})
+        inat_species = sorted({site_name(species_of(t)) for t in taxa})
         if not taxa or len(inat_species) > 1:
             agrees = "check"
         else:
